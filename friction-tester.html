@@ -822,6 +822,54 @@ main .eyebrow,section .eyebrow{font-size:clamp(17px,1.6vw,26px);font-weight:600;
   }));
   document.querySelectorAll('video').forEach(v => io.observe(v));
 })();
+
+/* Videos start in full quality. If one stalls or drops many frames, the page
+   switches to the smaller copies and remembers that for this visit. */
+(function(){
+  const vids = [...document.querySelectorAll('video')];
+  if (!vids.length) return;
+  const KEY = 'smallVideos';
+  const c = navigator.connection;
+  let small = false;
+  try { small = sessionStorage.getItem(KEY) === '1'; } catch (e) {}
+  if (c && c.saveData) small = true;   // the visitor asked to use less data
+
+  const toSmall = url => url.replace(/(-sm)?\.mp4$/, '-sm.mp4');
+  function swap(v){
+    if (v.dataset.src) v.dataset.src = toSmall(v.dataset.src);
+    const src = v.getAttribute('src');
+    if (!src || src === toSmall(src)) return;
+    const at = v.currentTime, playing = !v.paused;
+    v.src = toSmall(src);
+    if (at > 0) v.addEventListener('loadedmetadata', () => { v.currentTime = at; }, {once: true});
+    if (playing) v.play().catch(() => {});
+  }
+  function useSmall(){
+    small = true;
+    try { sessionStorage.setItem(KEY, '1'); } catch (e) {}
+    vids.forEach(swap);
+  }
+  if (small) { vids.forEach(swap); return; }
+
+  vids.forEach(v => {
+    let timer = 0, dropped = 0, total = 0;
+    // Stalled part-way through, and still stalled a moment later.
+    v.addEventListener('waiting', () => {
+      if (small || v.seeking || v.currentTime < 0.5) return;
+      clearTimeout(timer);
+      timer = setTimeout(() => { if (!v.paused && v.readyState < 3) useSmall(); }, 600);
+    });
+    v.addEventListener('playing', () => clearTimeout(timer));
+    // The computer cannot draw the frames fast enough.
+    v.addEventListener('timeupdate', () => {
+      if (small || v.paused || document.hidden || !v.getVideoPlaybackQuality) return;
+      const q = v.getVideoPlaybackQuality();
+      if (q.totalVideoFrames - total < 90) return;
+      if (total && (q.droppedVideoFrames - dropped) / (q.totalVideoFrames - total) > 0.25) useSmall();
+      total = q.totalVideoFrames; dropped = q.droppedVideoFrames;
+    });
+  });
+})();
 </script>
 </body>
 </html>
