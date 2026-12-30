@@ -958,6 +958,17 @@ main .eyebrow,section .eyebrow{font-size:clamp(17px,1.6vw,26px);font-weight:600;
     });
   });
 })();
+
+/* Keep the still picture behind each video, so phones show it (not black) until the video starts. */
+(function(){
+  document.querySelectorAll('video[poster]').forEach(v => {
+    const s = getComputedStyle(v);
+    v.style.backgroundImage = 'url("' + v.getAttribute('poster') + '")';
+    v.style.backgroundSize = s.objectFit === 'contain' ? 'contain' : 'cover';
+    v.style.backgroundPosition = s.objectPosition;
+    v.style.backgroundRepeat = 'no-repeat';
+  });
+})();
 </script>
 </body>
 </html>
